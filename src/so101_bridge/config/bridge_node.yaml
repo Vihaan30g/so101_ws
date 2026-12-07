@@ -1,0 +1,11 @@
+# ROS parameters of the bridge node (launch/bridge.launch.py loads this file).
+so101_bridge:
+  ros__parameters:
+    host: "127.0.0.1"        # must match network.host in server.yaml
+    port: 50010              # must match network.port in server.yaml
+    reconnect_interval_ms: 1000
+    service_timeout_s: 3.0
+    position_command_topic: "/so101/command/position"   # sensor_msgs/JointState, .position [rad]
+    velocity_command_topic: "/so101/command/velocity"   # sensor_msgs/JointState, .velocity [rad/s]
+    state_topic: "/so101/actual_joint_states"           # .position [rad], .effort = motor current [A]
+    status_topic: "/so101/status"

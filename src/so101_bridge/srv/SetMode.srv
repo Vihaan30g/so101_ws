@@ -1,0 +1,6 @@
+# Switch the arm between "position" and "velocity" control.
+string mode
+---
+bool success
+string message
+string active_mode

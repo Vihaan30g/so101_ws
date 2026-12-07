@@ -1,131 +1,122 @@
-# SO-101 Cartesian Servo Workspace
+# SO-101 System Design
 
-### **WORK IN PROGRESS**
-There is a significant level of work left in this repo. I am building a CV-based master arm to replace expensive classic master arms for which one needs to spend again heavily on the motor actuators and 3d printing.
+## 1. Goal
 
-After that, we will be training the arm using both - reinforcement learning and imitation learning frameworks.
+Let ROS 2 nodes (MoveIt, teleop, learning policies) command an SO-101 arm whose only driver is the LeRobot
+Python API, without topics inside LeRobot and without mixing the two Python worlds
+(ROS Humble: system Python 3.10; LeRobot: conda Python 3.12).
 
-So stay tuned, i will add these projects very soon.
+## 2. Architecture
 
-<br>
-<br>
-
-This workspace separates ROS 2 control logic from the LeRobot/Feetech hardware process. The hardware arm remains connected to the workstation; the future camera/IMU device only needs to publish the same ROS messages used by the keyboard test package.
-
-## Architecture
-
-```text
-Cartesian device or keyboard
-  -> /cartesian_cmd (so101_msgs/CartesianCommand)
-  -> /wrist_cmd (so101_msgs/JointVelocityCommand)
-  -> /gripper_cmd (std_msgs/Float64)
-              |
-              v
-cartesian_controller_node
-  -> /joint_cmd (six-joint velocity command)
-  -> /commanded_joint_states (ghost visualization)
-              |
-              v
-safety_gate_node
-  -> /joint_cmd_safe
-              |
-              v
-tcp_bridge_node
-  -> TCP V1 lines on localhost
-              |
-              v
-lerobot_server.py
-  -> Feetech/LeRobot motors
-  -> TCP S1 state lines
-              |
-              v
-/actual_joint_states
+```
+ higher-level nodes ──► so101_bridge/bridge_node (C++, ROS 2) ──TCP loopback──► so101_server (Python, conda)
+                         topics, services, status                                  │
+                                                                                   ▼
+                                                                    LeRobot SerialMotorsBus ─► STS3215 ×6
 ```
 
-The TCP protocol is deliberately unchanged from the working prototype:
+### 2.1 Server threads
 
-```text
-V1 timestamp v0 v1 v2 v3 v4 v5 control_mode
-S1 timestamp p0 p1 p2 p3 p4 p5 status
+```
+ net thread (server.py)                             IO thread (controller.py)  ← the only bus user
+ ──────────────────────                             ───────────────────────────────────────────────
+ accept / recv / parse lines                        every 20 ms (50 Hz):
+   P2/V2 → submit_*()  ──[small lock]──► cmd state    sync_read positions (+ currents)    1 transaction each
+   M2/R2 → request queue ──────────────► requests     safety: limits, current, bus errors
+ every 20 ms: send S2 state  ◄──[lock]── snapshot     sync_write Goal_Velocity / Goal_Position
+ drain outbox (A2 acks, E2 events) ◄──── outbox       handle mode switch / fault reset between cycles
 ```
 
-The fixed order is `shoulder_pan`, `shoulder_lift`, `elbow_flex`, `wrist_flex`, `wrist_roll`, `gripper`. Velocities are rad/s and positions are radians. The bridge keeps the newest command under a mutex, while the LeRobot server protects command state and all bus I/O with separate locks.
+Rationale: a single owner of the serial bus needs no bus lock; the socket loop can never block on the bus;
+six per-joint reads became one `sync_read`, which also makes current read-back cheap. The only shared data is
+the latest command, the latest snapshot and two queues, all behind one short lock or thread-safe queues.
 
-## Cartesian behavior
+### 2.2 Control state
 
-Pinocchio loads the URDF configured by `so101_bringup/config/robot_params.yaml`. The default end-effector frame is `gripper_frame_link`, which is the frame at the wrist-roll/gripper end of the supplied URDF. Only `shoulder_pan`, `shoulder_lift`, and `elbow_flex` are included in the reduced translational Jacobian. Damped least-squares IK produces their velocities. `wrist_flex` and `wrist_roll` are direct orientation inputs; `gripper` is a direct velocity input.
+`mode ∈ {position, velocity}` × `fault ∈ {none, overcurrent_limited, overcurrent_torque_off, comm_error, internal}`.
+A fault latches until `reset_fault`; while faulted, commands and mode changes are refused.
 
-The controller accepts both `velocity` and `pose` Cartesian commands. Pose mode uses proportional position control with a configured speed limit. Input messages expire and become zero commands when stale.
+### 2.3 Mode switching
 
-### Freeze and resume
-
-`CartesianCommand.freeze_translation` is the device-neutral equivalent of the requested `b` control. On the rising edge, the controller records the measured end-effector position. While asserted, the first three joint velocities are zero, while wrist and gripper commands continue. On release in pose mode, the current device target is rebased so it equals the recorded end-effector position at the release instant. Subsequent device motion is then followed relative to that rebased target, avoiding a teleport.
-
-The safety gate repeats the important part of this rule: any command marked `FROZEN_TRANSLATION` has its first three velocities forced to zero before it can reach the bridge.
-
-## Visualization
-
-The stack launch starts two `robot_state_publisher` nodes with the same URDF:
-
-- commanded model: frames prefixed `commanded/`, joint input `/commanded_joint_states`, description `/commanded/robot_description`
-- actual model: frames prefixed `actual/`, joint input `/actual_joint_states`, description `/actual/robot_description`
-
-Static transforms connect both `commanded/base_link` and `actual/base_link` to `world`. In RViz2 set Fixed Frame to `world`, add two RobotModel displays, select the two description topics, and give the commanded model a lower Alpha such as `0.4`. The frame prefixes prevent TF collisions.
-
-## Keyboard test package
-
-`so101_input_keyboard` publishes the same topics expected from the future device. Run it in a terminal with a TTY:
-
-- `i/k`, `j/l`, `u/o`: Cartesian X/Y/Z velocity bursts
-- `a/d`: wrist flex velocity
-- `z/x`: wrist roll velocity
-- `[` / `]`: gripper velocity
-- `b`: toggle translation freeze
-- space: stop all motion
-- `q`: quit
-
-A terminal cannot report physical key-release events, so `b` is a toggle in this test node. The future ESP32/camera input node should publish `freeze_translation` true while its real button is held and false on release.
-
-## Build and run
-
-From `/home/marsuser/so101_ws`:
-
-```bash
-source /opt/ros/$ROS_DISTRO/setup.bash
-colcon build --symlink-install --base-paths src
-source install/setup.bash
-ros2 launch so101_bringup so101_stack.launch.py
 ```
-
-Start the LeRobot server separately in the Python environment that contains LeRobot:
-
-```bash
-python3 src/so101_bringup/scripts/lerobot_server.py
+→ position : Goal_Velocity=0 · torque off · Operating_Mode=0 · Goal_Position := Present_Position
+             · speed cap · full Torque_Limit · torque on
+→ velocity : Goal_Velocity=0 · torque off · Operating_Mode=1 · Goal_Velocity=0 · full Torque_Limit · torque on
 ```
+The goal is written before torque comes on, otherwise the servo would drive to whatever stale
+`Goal_Position` its register holds.
 
-The server must be started before the ROS launch. On startup it prints the calibration file and all six calibration ranges. By default it uses `~/.cache/huggingface/lerobot/calibration/robots/<robot-id>.json`; set `SO101_CALIBRATION_FILE` if the SDK environment stores calibration elsewhere. The ROS bridge must then print `Connected to LeRobot TCP server` and `/actual_joint_states` must publish before the Cartesian controller will generate commands.
+## 3. Safety design
 
-Then, in another sourced ROS terminal:
+Single, central enforcement in the IO thread (not in the clients), for both modes.
 
-```bash
-ros2 run so101_input_keyboard keyboard_servo
+* **Joint limits.** Hard = LeRobot calibration range, soft = configurable operating limit inside it.
+  Position: beyond hard → reject, beyond soft → clamp. Velocity: re-evaluated every cycle against the
+  *measured* position (`p + v·lookahead` vs soft limit); velocity is reduced so the joint lands on the soft
+  limit, outward motion is blocked at/past it. Because velocity commands are persistent (no watchdog,
+  deliberately), this per-cycle check is what stops a joint that nobody told to stop.
+* **Current limits.** Per-joint threshold, debounced (`trip_time_s`). On trip: stop motion, lower the offending
+  joint's `Torque_Limit` proportionally (`new = old · target/measured`), latch fault; if the current stays high
+  for `escalate_after_s`, switch torque off. Reset restores torque.
+* **Bus errors.** Zero velocity immediately, latch `COMM_ERROR` after N consecutive failures.
+* **Fail closed.** No `Present_Current` register or an invalid calibration (e.g. 1-step gripper range) → refuse to start.
+* **Not done on purpose:** a command-age watchdog (the higher level sends zero velocity when it is done).
+
+## 4. Units and mappings
+
+| quantity | mapping |
+|---|---|
+| arm joint angle | `rad = (raw − 2047)·2π/4096` for command **and** feedback (one mapping; the old feedback used a linear map onto the URDF limits, which disagreed with commands) |
+| gripper | calibrated raw range ↔ URDF `[-0.1745, 1.745]` rad, linear, both directions |
+| velocity | `raw steps/s = rad/s · 4096/2π` (≈ 651.9; `Goal_Velocity` unit is 1 step/s) |
+| current | `Present_Current × 6.5 mA`; published as `effort` in amperes |
+| direction | URDF and hardware positive directions are identical for all joints (drive_mode 0 asserted) |
+
+`zero_reference: range_mid` switches the arm zero to the middle of the calibrated range if the homing pose
+turns out not to match the URDF zero.
+
+## 5. Protocol v2 (text lines, loopback only)
+
 ```
-
-Useful checks in a sourced ROS terminal:
-
-```bash
-ros2 topic echo /actual_joint_states --once
-ros2 topic echo /controller_status
-ros2 topic echo /joint_cmd_safe
-ros2 topic hz /actual_joint_states
+ROS → server   P2 <t> p0..p5 | V2 <t> v0..v5 | M2 <id> <position|velocity> | R2 <id>
+server → ROS   S2 <t> mode fault clampmask p0..p5 i0..i5   (50 Hz)
+               L2 <t> hardmin×6 hardmax×6 softmin×6 softmax×6 currentlimit×6   (on connect)
+               A2 <id> ok|err <text>      E2 <t> info|warn|error <text>
 ```
+Replaces v1 (`V1`/`P1`/`S1`, one port per mode). One port (50010), no authentication → binds `127.0.0.1` only.
 
-Interpretation: no actual state means the LeRobot server or TCP connection is not working; an empty or zero safe command with `Rejected unsafe command` means the safety gate is rejecting the command; healthy state and safe commands with no motion points to the LeRobot server or motor bus. The old `/joint_states` topic is also published as a compatibility alias, but the control path uses `/actual_joint_states`.
+## 6. Socket and process hygiene
 
-The server's `SO101_PORT`, `SO101_ROBOT_PORT`, `SO101_ROBOT_ID`, timeout, and wrist-roll scale remain environment-configurable as in the prototype.
+`SO_REUSEADDR`; `flock` single-instance lock (kernel-released, survives `kill -9`); signals only set a flag and
+all closing happens in `finally`; newest client replaces a stale one; ROS node closes in its destructor and
+reconnects; launch sends SIGINT first with a long kill timeout so the server can release the serial port.
 
-## Configuration and safety
+## 7. Problems from the first implementation and their status
 
-Change joint grouping, end-effector frame, URDF path, rates, command timeouts, DLS damping, pose gain, speed limits, and joint-limit margin in `src/so101_bringup/config/robot_params.yaml`. Physical position and velocity limits are read from the URDF and checked by the safety gate; the LeRobot server also keeps position-mode joints in firmware-protected position mode and uses a watchdog.
+| problem | status |
+|---|---|
+| velocity scale was a placeholder (150) | exact `4096/2π` |
+| no velocity watchdog | kept on purpose; joint limits enforced every cycle |
+| command/feedback used different mappings | one mapping for both (§4) |
+| `0.0.0.0` bind, no authentication | `127.0.0.1`, non-loopback refused unless explicitly allowed |
+| two packages / two servers / two ports | one package, one server, one port, mode by service |
+| six serial reads per cycle on the socket thread | one `sync_read`; bus I/O in its own thread |
+| no soft limits, no current protection | §3 |
+| stale `Goal_Position` on switching to position | goal pinned to present before torque on |
+| ports stuck after a crash | §6 |
 
-The current kinematics package still reports self-collision as unavailable. Joint limits, velocity limits, stale-state checks, finite-value checks, and the LeRobot watchdog are active protections, but they do not replace a hardware emergency stop and supervised testing. Test at low speed with the arm clear of people and obstacles.
+## 8. Other packages (unchanged)
+
+`so101_description` (URDF), `so101_moveit_pkg` / `so101_mtc` (MoveIt 2 / MTC), `so101_kinematics`
+(Pinocchio), `so101_bringup` + `so101_input_keyboard` (first Cartesian-servo prototype: Cartesian
+controller, safety gate, its own TCP v1 server). The prototype still talks to its own
+`so101_bringup/scripts/lerobot_server.py`; moving it onto the bridge means publishing its safe joint
+velocities to `/so101/command/velocity` and dropping its TCP node. Pinocchio packages build in an isolated shell
+(see README).
+
+## 9. Known limits
+
+* Hardware adapter not yet run on the physical arm (register names `Present_Current`, `Torque_Limit`,
+  `Max_Torque_Limit` are assumed from LeRobot's STS3215 table; the server fails closed if absent).
+* Current limits and soft-limit margins are starting values.
+* No self-collision checking; software limits do not replace an emergency stop.

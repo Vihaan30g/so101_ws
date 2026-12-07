@@ -4,3 +4,11 @@ log/
 .vscode/
 src/.vscode/
 temp
+# python / test artefacts
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# second overlay used for the pinocchio packages (tools/ros_shell.sh --pinocchio)
+build_pin/
+install_pin/
