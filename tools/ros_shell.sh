@@ -46,8 +46,14 @@ INIT="$(mktemp)"
   [[ ${#CMD[@]} -gt 0 ]] && printf 'exec'; printf ' %q' "${CMD[@]}"; echo
 } > "$INIT"
 
-# Same DDS as your ~/.bashrc (Cyclone) so nodes from this shell see your other terminals.
+# Keep the DDS you already use: the caller's RMW_IMPLEMENTATION, or Cyclone if you have it
+# (laptop), otherwise ROS' default (FastDDS). Never force one that is not installed.
+RMW="${RMW_IMPLEMENTATION:-}"
+if [[ -z "$RMW" && -d "/opt/ros/${ROS_DISTRO_NAME}/share/rmw_cyclonedds_cpp" ]]; then
+  RMW=rmw_cyclonedds_cpp
+fi
+if [[ -n "$RMW" && ! -d "/opt/ros/${ROS_DISTRO_NAME}/share/${RMW}" ]]; then RMW=""; fi
 exec env -i HOME="$HOME" USER="${USER:-}" TERM="${TERM:-xterm}" DISPLAY="${DISPLAY:-}" \
-  RMW_IMPLEMENTATION="${RMW_IMPLEMENTATION:-rmw_cyclonedds_cpp}" \
+  ${RMW:+RMW_IMPLEMENTATION=$RMW} \
   PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" \
   bash --norc --noprofile "$INIT"
