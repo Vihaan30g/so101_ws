@@ -28,5 +28,6 @@ if [[ -z "$RMW" && -d "/opt/ros/${ROS_DISTRO_NAME}/share/rmw_cyclonedds_cpp" ]];
 if [[ -n "$RMW" && ! -d "/opt/ros/${ROS_DISTRO_NAME}/share/${RMW}" ]]; then RMW=""; fi
 exec env -i HOME="$HOME" USER="${USER:-}" TERM="${TERM:-xterm}" DISPLAY="${DISPLAY:-}" \
   ${RMW:+RMW_IMPLEMENTATION=$RMW} \
+  PYTHONNOUSERSITE=1 \
   PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" \
   bash --norc --noprofile "$INIT"
