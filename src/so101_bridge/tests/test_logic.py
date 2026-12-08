@@ -6,7 +6,7 @@ from so101_server import protocol as pr
 from so101_server.config import load_config
 from so101_server.conversion import (STEPS_PER_RAD, ConfigError, JointLimits,
                                      build_limits, build_models)
-from so101_server.hardware import load_calibration_json
+from so101_server.hardware import LeRobotHardware, load_calibration_json
 from so101_server.safety import (CurrentMonitor, compute_torque_limit,
                                  limit_position, limit_velocity)
 import os
@@ -129,3 +129,36 @@ def test_protocol_roundtrip():
     assert pr.parse_command("P2 1 1 2 3")[0] is None
     assert pr.parse_command("V2 1 nan 0 0 0 0 0")[0] is None
     assert pr.parse_command("M2 7 velocity") == ("M", ("7", "velocity"))
+
+
+class _LeRobotSignatureBus:
+    def __init__(self):
+        self.values = {"Present_Current": [100, 0x8001, 300, 400, 500, 600]}
+
+    def sync_read(self, data_name, motors=None, *, normalize=True, num_retry=0):
+        return {motor: value for motor, value in zip(pr.JOINTS, self.values[data_name])}
+
+    def sync_write(self, data_name, values, *, normalize=True, num_retry=0):
+        return None
+
+    def write(self, data_name, motor, value, *, normalize=True, num_retry=0):
+        return None
+
+    def enable_torque(self, motors=None, num_retry=0):
+        return None
+
+    def disable_torque(self, motors=None, num_retry=0):
+        return None
+
+    def disconnect(self, disable_torque=True):
+        return None
+
+
+def test_lerobot_adapter_handles_sts3215_current_sign_and_method_signatures():
+    hw = LeRobotHardware({"serial_port": "/dev/ttyFAKE", "id": "calib2"})
+    hw.bus = _LeRobotSignatureBus()
+    hw.supports_torque_limit = True
+    currents = hw.read_currents_ma()
+    assert currents[0] == pytest.approx(650.0)
+    assert currents[1] == pytest.approx(6.5)       # sign bit + magnitude 1
+    assert currents[-1] == pytest.approx(3900.0)

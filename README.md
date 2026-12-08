@@ -42,8 +42,8 @@ Delete stale `build/ install/ log/` once after pulling this layout.
    Do **not** `source` ROS in this terminal. The server must use the conda Python.
 3. **Serial permission** (once): `sudo usermod -aG dialout $USER`, then log out/in. Find the port with
    `lerobot-find-port`. Set it in `src/so101_bridge/config/server.yaml` (`robot.serial_port`) if it is not `/dev/ttyACM0`.
-4. **Calibration file**: the server reads LeRobot's calibration for `robot.id` (default `vihu2`,
-   `~/.cache/huggingface/lerobot/calibration/robots/so_follower/vihu2.json`). **Check the gripper range**:
+4. **Calibration file**: the server reads LeRobot's calibration for `robot.id` (default `calib2`,
+   `~/.cache/huggingface/lerobot/calibration/robots/so_follower/calib2.json`). **Check the gripper range**:
    `calib1.json` has 2040…2047 and `calib3.json` has 2046…2047 for the gripper (7 and 1 step wide: the gripper
    was not moved during that calibration). The server refuses to start on such a file. `calib2.json` (2044…3529) is fine.
 5. **Build** the bridge (plain world):

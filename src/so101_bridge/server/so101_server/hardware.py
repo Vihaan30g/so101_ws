@@ -136,7 +136,15 @@ class LeRobotHardware:
         return self._read("Present_Position")
 
     def read_currents_ma(self, unit_ma=6.5):
-        return [abs(v) * unit_ma for v in self._read("Present_Current")]
+        currents = []
+        for raw in self._read("Present_Current"):
+            # STS3215 current is sign-magnitude with bit 15 as the sign.
+            if raw & 0x8000:
+                raw = raw & 0x7FFF
+            elif raw > 0x7FFF:
+                raw = 0
+            currents.append(abs(raw) * unit_ma)
+        return currents
 
     def write_goal_positions_raw(self, raw):
         self._write("Goal_Position", raw)
@@ -162,7 +170,7 @@ class LeRobotHardware:
         try:
             return self._read("Max_Torque_Limit")
         except HardwareError:
-            return self.read_torque_limits()
+            return [1000] * len(JOINTS)
 
     def write_torque_limits(self, values):
         self._write("Torque_Limit", values)

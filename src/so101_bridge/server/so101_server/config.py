@@ -12,7 +12,7 @@ DEFAULTS = {
     "network": {"host": "127.0.0.1", "port": 50010, "allow_non_loopback": False},
     "robot": {
         "serial_port": "/dev/ttyACM0",
-        "id": "vihu2",
+        "id": "calib2",
         "calibration_dir": "",
         "startup_mode": "position",
         "torque_off_on_exit": True,
@@ -45,7 +45,7 @@ JOINT_DEFAULTS = {
     "soft_min_deg": None,
     "soft_max_deg": None,
     "max_velocity_rad_s": 3.0,
-    "current_limit_ma": 1000.0,
+    "current_limit_ma": 2000.0,
 }
 URDF_LIMITS = {
     "shoulder_pan": (-1.91986, 1.91986),

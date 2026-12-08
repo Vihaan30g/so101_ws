@@ -1,5 +1,9 @@
 # Prompt for GitHub Copilot (run in the workstation workspace root)
 
+
+The build already succeeds on this machine. Skip Step 1 except to re-run it once and confirm it is clean.
+
+
 You are continuing work in this ROS 2 Humble workspace (`~/so101_ws`) for an SO-101 arm (Feetech STS3215 servos,
 LeRobot driver). Read `README.md`, `SYSTEM_DESIGN.md` and `src/so101_bridge/README.md` first; they describe the
 design and the decisions already made. Do not redesign; verify, fix and finish.

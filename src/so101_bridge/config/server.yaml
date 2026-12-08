@@ -11,7 +11,7 @@ network:
 
 robot:
   serial_port: /dev/ttyACM0
-  id: vihu2                  # LeRobot robot id == calibration file name (<id>.json)
+  id: calib2                 # LeRobot robot id == calibration file name (<id>.json)
   calibration_dir: ""        # "" = LeRobot default (~/.cache/huggingface/lerobot/calibration/robots/so_follower)
   startup_mode: position     # position | velocity
   torque_off_on_exit: true   # true: motors go limp when the server exits (arm drops!)
@@ -21,7 +21,7 @@ control:
   state_rate_hz: 50          # state lines sent to ROS
   velocity_lookahead_s: 0.25 # velocity limit check predicts p + v*lookahead
   max_raw_velocity: 3400     # hard cap on Goal_Velocity (steps/s), STS3215 max ~3400
-  position_speed_limit_rad_s: 0.0   # position mode travel speed cap, 0 = servo maximum
+  position_speed_limit_rad_s: 0.5   # position mode travel speed cap, 0 = servo maximum
   zero_reference: homing_pose       # homing_pose | range_mid  (see README "Joint angle zero")
   homing_zero_raw: 2047
   clip_hard_to_urdf: false   # true: hard limit = calibration range AND URDF limits
@@ -41,41 +41,41 @@ current:
 #   soft_margin_deg   soft limit = hard limit moved inward by this much (default rule)
 #   soft_min_deg / soft_max_deg   explicit soft limit in degrees; overrides the margin when set
 #   max_velocity_rad_s   velocity commands are clamped to +-this
-#   current_limit_ma     over-current threshold for this joint (PLACEHOLDERS - tune from real readings)
+#   current_limit_ma     over-current threshold for this joint (2 A for the initial hardware run)
 joints:
   shoulder_pan:
     soft_margin_deg: 8.0
     soft_min_deg: null
     soft_max_deg: null
-    max_velocity_rad_s: 3.0
-    current_limit_ma: 1000
+    max_velocity_rad_s: 1.0
+    current_limit_ma: 2000
   shoulder_lift:
     soft_margin_deg: 8.0
     soft_min_deg: null
     soft_max_deg: null
-    max_velocity_rad_s: 3.0
-    current_limit_ma: 1600
+    max_velocity_rad_s: 1.0
+    current_limit_ma: 2000
   elbow_flex:
     soft_margin_deg: 8.0
     soft_min_deg: null
     soft_max_deg: null
-    max_velocity_rad_s: 3.0
-    current_limit_ma: 1300
+    max_velocity_rad_s: 1.0
+    current_limit_ma: 2000
   wrist_flex:
     soft_margin_deg: 8.0
     soft_min_deg: null
     soft_max_deg: null
-    max_velocity_rad_s: 3.0
-    current_limit_ma: 900
+    max_velocity_rad_s: 1.0
+    current_limit_ma: 2000
   wrist_roll:
     soft_margin_deg: 10.0
     soft_min_deg: null
     soft_max_deg: null
-    max_velocity_rad_s: 3.0
-    current_limit_ma: 700
+    max_velocity_rad_s: 1.0
+    current_limit_ma: 2000
   gripper:                   # degrees here are of the mapped URDF range (-10 .. 100 deg)
     soft_margin_deg: 5.0
     soft_min_deg: null
     soft_max_deg: null
-    max_velocity_rad_s: 3.0
-    current_limit_ma: 800
+    max_velocity_rad_s: 1.0
+    current_limit_ma: 2000

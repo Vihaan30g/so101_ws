@@ -140,7 +140,7 @@ def test_overcurrent_limits_torque_then_reset():
     ctl.start()
     try:
         ctl.submit_velocity([0, 0.2, 0, 0, 0, 0])
-        hw.load_ma[1] = 5000.0                               # >> 1600 mA limit
+        hw.load_ma[1] = 5000.0                               # above the 2 A limit
         assert wait(lambda: ctl.snapshot()[1] == pr.FAULT_OVERCURRENT_LIMITED)
         tl = hw.torque_limit[1]
         assert hw.torque                                     # still holding, not limp

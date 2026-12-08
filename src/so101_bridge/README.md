@@ -92,15 +92,15 @@ Effective limits for `calib2.json` (the only one of your three with a usable gri
 
 | joint | hard [deg] | soft [deg] (8° margin) | current limit |
 |---|---|---|---|
-| shoulder_pan | −118.7 … 120.8 | −110.7 … 112.8 | 1000 mA |
-| shoulder_lift | −114.3 … 106.6 | −106.3 … 98.6 | 1600 mA |
-| elbow_flex | −105.5 … 92.1 | −97.5 … 84.1 | 1300 mA |
-| wrist_flex | −113.3 … 98.3 | −105.3 … 90.3 | 900 mA |
-| wrist_roll | −179.9 … 180.0 | −169.9 … 170.0 (10°) | 700 mA |
-| gripper (URDF scale) | −10 … 100 | −5 … 95 (5°) | 800 mA |
+| shoulder_pan | −118.7 … 120.8 | −110.7 … 112.8 | 2000 mA |
+| shoulder_lift | −114.3 … 106.6 | −106.3 … 98.6 | 2000 mA |
+| elbow_flex | −105.5 … 92.1 | −97.5 … 84.1 | 2000 mA |
+| wrist_flex | −113.3 … 98.3 | −105.3 … 90.3 | 2000 mA |
+| wrist_roll | −179.9 … 180.0 | −169.9 … 170.0 (10°) | 2000 mA |
+| gripper (URDF scale) | −10 … 100 | −5 … 95 (5°) | 2000 mA |
 
-**The current limits are placeholders.** Read real values (`ros2 topic echo /so101/actual_joint_states --field effort`,
-amps) at rest, under motion and while gripping, then set each joint a comfortable margin above its normal peak.
+**The initial current limit is 2 A for every joint.** Read real values (`ros2 topic echo /so101/actual_joint_states --field effort`,
+amps) at rest, under motion and while gripping, then optionally set each joint a comfortable margin above its normal peak.
 
 ## Sockets that can't get stuck
 
