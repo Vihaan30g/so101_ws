@@ -105,14 +105,9 @@ reconnects; launch sends SIGINT first with a long kill timeout so the server can
 | stale `Goal_Position` on switching to position | goal pinned to present before torque on |
 | ports stuck after a crash | §6 |
 
-## 8. Other packages (unchanged)
+## 8. Workspace scope
 
-`so101_description` (URDF), `so101_moveit_pkg` / `so101_mtc` (MoveIt 2 / MTC), `so101_kinematics`
-(Pinocchio), `so101_bringup` + `so101_input_keyboard` (first Cartesian-servo prototype: Cartesian
-controller, safety gate, its own TCP v1 server). The prototype still talks to its own
-`so101_bringup/scripts/lerobot_server.py`; moving it onto the bridge means publishing its safe joint
-velocities to `/so101/command/velocity` and dropping its TCP node. Pinocchio packages build in an isolated shell
-(see README).
+`src/` holds only `so101_bridge` and `so101_description`. MoveIt, MTC, Pinocchio kinematics, the Cartesian-servo prototype and keyboard teleop live in `legacy/` (not built); the bridge has no dependency on Pinocchio. A future controller only needs to publish `JointState` to `/so101/command/{position,velocity}`.
 
 ## 9. Known limits
 

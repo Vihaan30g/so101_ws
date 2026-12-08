@@ -125,6 +125,11 @@ class BridgeServer:
     def _serve_client(self, conn, sel):
         """Serve `conn`; returns when it drops or is replaced (conn then closed)."""
         self.ctl.client_connected()
+        while not self.ctl.outbox.empty():           # drop events queued while nobody listened
+            try:
+                self.ctl.outbox.get_nowait()
+            except Exception:                        # queue.Empty
+                break
         sel.register(conn, selectors.EVENT_READ)
         buf = b""
         next_state = 0.0

@@ -11,41 +11,25 @@ between ROS 2 and the LeRobot/Feetech hardware.
 
 ## Packages
 
-| package | what | needs pinocchio? |
-|---|---|---|
-| **`so101_bridge`** | ROS 2 ⇄ LeRobot bridge: position + velocity control (switch by service), joint/current safety, localhost TCP. **Start here.** See [its README](src/so101_bridge/README.md). | no |
-| `so101_description` | URDF, meshes, RViz | no |
-| `so101_moveit_pkg`, `so101_mtc` | MoveIt 2 config, MoveIt Task Constructor pick & place | no (needs MoveIt) |
-| `so101_kinematics`, `so101_bringup`, `so101_input_keyboard`, `so101_msgs` | first Cartesian-servo prototype (own TCP server, not the new bridge) | **yes** (kinematics, bringup) |
-| `legacy/` (not built) | the old `so101_position_control` / `so101_velocity_control` | – |
+| package | what |
+|---|---|
+| **`so101_bridge`** | ROS 2 ⇄ LeRobot bridge: position + velocity control (switch by service), joint/current safety, localhost TCP. See [its README](src/so101_bridge/README.md). |
+| `so101_description` | URDF, meshes, RViz |
+| `legacy/` (never built) | everything else from earlier iterations: MoveIt config, MTC, Pinocchio kinematics, Cartesian-servo bringup, keyboard teleop, the two old bridges. They are outside `src/`, so colcon ignores them. Move one back into `src/` to use it again. |
 
 Design and rationale: [SYSTEM_DESIGN.md](SYSTEM_DESIGN.md).
 
-## Pinocchio vs. ROS/MoveIt: how the conflict is handled
+## Clean environment
 
-Pinocchio comes from robotpkg in `/opt/openrobots`, which ships its own casadi/boost/urdfdom/…
-libraries. Putting that on `LD_LIBRARY_PATH`/`PYTHONPATH` globally shadows ROS' libraries. So nothing global
-is touched; instead **`tools/ros_shell.sh` opens a clean sub-shell** (`env -i bash --norc`: no `.bashrc`, no
-conda, no `/opt/openrobots`). Closing the shell discards everything.
+`tools/ros_shell.sh` opens a clean sub-shell (`env -i bash --norc`: no `.bashrc`, no conda, no
+`/opt/openrobots`) with ROS 2 and this workspace sourced. Nothing global is modified; closing it discards everything.
 
 ```bash
-tools/ros_shell.sh                  # clean ROS 2 (+ MoveIt overlay if ~/ws_moveit2 exists). For so101_bridge, MoveIt, MTC.
-tools/ros_shell.sh --pinocchio      # same, plus /opt/openrobots APPENDED (system libs keep priority). For kinematics/bringup.
-tools/ros_shell.sh -- <command>     # run one command in that environment instead of an interactive shell
+tools/ros_shell.sh                                            # interactive
+tools/ros_shell.sh -- colcon build --packages-select so101_bridge so101_description
 ```
-
-Each world has its own install tree so the two never mix: plain → `install/`, pinocchio → `install_pin/`.
-
-```bash
-# plain world (bridge, description, MoveIt, MTC)
-tools/ros_shell.sh -- colcon build --packages-ignore so101_kinematics so101_bringup so101_input_keyboard
-# pinocchio world
-tools/ros_shell.sh --pinocchio -- colcon build --packages-select so101_kinematics so101_bringup \
-      --build-base build_pin --install-base install_pin
-```
-(Tested here: `so101_bridge` builds in the plain shell with `/opt/openrobots` invisible, and
-`so101_kinematics` builds in the `--pinocchio` shell. Your `~/.bashrc` is not modified; the sub-shell
-reuses your Cyclone DDS and `ROS_DOMAIN_ID=42`.)
+It keeps your DDS choice (`RMW_IMPLEMENTATION` if set, Cyclone if installed, else FastDDS).
+Delete stale `build/ install/ log/` once after pulling this layout.
 
 ## Workstation setup (the machine with the arm)
 
@@ -64,7 +48,7 @@ reuses your Cyclone DDS and `ROS_DOMAIN_ID=42`.)
    was not moved during that calibration). The server refuses to start on such a file. `calib2.json` (2044…3529) is fine.
 5. **Build** the bridge (plain world):
    ```bash
-   tools/ros_shell.sh -- colcon build --packages-select so101_bridge
+   tools/ros_shell.sh -- colcon build --packages-select so101_bridge so101_description
    ```
 6. **Test without the arm first**:
    ```bash
@@ -84,8 +68,7 @@ reuses your Cyclone DDS and `ROS_DOMAIN_ID=42`.)
    - currents at rest / moving / gripping (`ros2 topic echo /so101/actual_joint_states --field effort`) and
      set `current_limit_ma` per joint,
    - one limit test at low speed toward a soft limit (the joint must stop on it).
-8. **Keyboard teleop**: your existing teleop only needs to publish `JointState.velocity` to
-   `/so101/command/velocity` (after `set_mode velocity`).
+8. **Teleop**: any node that publishes `JointState.velocity` to `/so101/command/velocity` (after `set_mode velocity`).
 
 ## Safety notes
 
